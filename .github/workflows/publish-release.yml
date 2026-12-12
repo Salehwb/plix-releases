@@ -1,0 +1,44 @@
+name: Publish Plix Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          DIR="releases/${TAG}"
+          APK_VERSIONED="${DIR}/Plix-${TAG}-release.apk"
+          APK_COMPAT="${DIR}/Plix-improved-release.apk"
+          CHECKSUMS="${DIR}/SHA256SUMS.txt"
+
+          if [ ! -f "$APK_VERSIONED" ]; then
+            APK_VERSIONED=$(find "$DIR" -name "*.apk" | head -n 1)
+          fi
+          if [ -z "$APK_VERSIONED" ] || [ ! -f "$APK_VERSIONED" ]; then
+            echo "No APK found in $DIR"
+            exit 1
+          fi
+          cp "$APK_VERSIONED" "$APK_COMPAT"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_VERSIONED" "$APK_COMPAT" "$CHECKSUMS" --clobber
+          else
+            gh release create "$TAG" "$APK_VERSIONED" "$APK_COMPAT" "$CHECKSUMS" \
+              --title "Plix ${TAG}" \
+              --notes "Plix ${TAG} release."
+          fi
